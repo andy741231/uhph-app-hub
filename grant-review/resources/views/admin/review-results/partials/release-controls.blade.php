@@ -5,22 +5,22 @@
       audience and emails them.
     - On (check icon, UH red): reviews are released to that audience; click
       un-releases for that audience only.
-    - Decided: renders disabled so the final release state stays visible.
+    - Decided: first-time release is allowed; released segments cannot be undone.
+      Releasing requires completed reviews.
 
     Renders nothing until the submission has reviews worth releasing
     (all assigned reviews submitted) or has already been released.
 --}}
 @php
     $decided = $submission->status === 'decided';
-    $interactive = ! $decided && ($submission->reviewsComplete() || $submission->reviewsReleased());
-    $static = $decided && $submission->reviewsReleased();
+    $reviewsComplete = $submission->reviewsComplete();
     $audiences = [
         'reviewers' => 'Reviewers',
         'submitter' => 'Submitter',
     ];
 @endphp
 
-@if ($interactive || $static)
+@if ($reviewsComplete || $submission->reviewsReleased())
     <div class="inline-flex items-stretch divide-x divide-uh-border overflow-hidden rounded-md border border-uh-border bg-white shadow-xs"
          role="group" aria-label="Release reviews by audience">
         @foreach ($audiences as $audience => $audienceLabel)
@@ -28,6 +28,7 @@
                 $released = $audience === 'reviewers'
                     ? $submission->reviewsReleasedToReviewers()
                     : $submission->reviewsReleasedToSubmitter();
+                $disabled = $released ? $decided : ! $reviewsComplete;
                 $confirm = $released
                     ? ($audience === 'reviewers'
                         ? "Un-release these reviews for {$audienceLabel}? They lose access to the released peer feedback and their reviews become editable again. Email notifications already sent cannot be withdrawn."
@@ -43,15 +44,15 @@
                   class="flex">
                 @csrf
                 <button type="submit"
-                        @disabled($decided)
+                        @disabled($disabled)
                         aria-pressed="{{ $released ? 'true' : 'false' }}"
-                        title="{{ $released ? 'Un-release for '.$audienceLabel : 'Release to '.$audienceLabel }}"
-                        @if (! $decided) onclick="return confirm('{{ $confirm }}')" @endif
+                        title="{{ $released ? ($decided ? 'Released to ' : 'Un-release for ').$audienceLabel : 'Release to '.$audienceLabel }}"
+                        @if (! $disabled) onclick="return confirm('{{ $confirm }}')" @endif
                         class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-uh-red focus-visible:ring-offset-0
                             {{ $released
                                 ? 'bg-uh-red text-white hover:bg-uh-brick'
                                 : 'bg-white text-uh-slate hover:bg-uh-muted hover:text-uh-fg' }}
-                            {{ $decided ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer' }}">
+                            {{ $disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer' }}">
                     @if ($released)
                         <x-heroicon-o-check-circle class="w-4 h-4" />
                     @else

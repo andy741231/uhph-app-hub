@@ -10,6 +10,8 @@ use App\Models\ReviewAssignment;
 use App\Models\Round;
 use App\Models\Submission;
 use App\Models\User;
+use Dom\HTMLDocument;
+use Dom\XPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -147,6 +149,39 @@ class ReviewReleaseWorkflowTest extends TestCase
 
         $this->assertNull($submission->fresh()->reviews_released_to_reviewers_at);
         $this->assertNull($submission->fresh()->reviews_released_to_submitter_at);
+    }
+
+    public function test_decided_submissions_still_offer_first_time_release_to_each_audience(): void
+    {
+        Mail::fake();
+        [$admin, , , $submission] = $this->workflow();
+        $submission->update(['status' => 'decided']);
+
+        $this->actingAs($admin);
+
+        foreach (['reviewers', 'submitter'] as $audience) {
+            $releaseUrl = route('admin.review-results.release', [$submission, $audience]);
+
+            foreach ([route('admin.review-results.index'), route('admin.review-results.show', $submission)] as $page) {
+                $html = $this->get($page)->assertOk()->getContent();
+                $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+                $xpath = new XPath($document);
+
+                $xpath->registerNamespace('html', 'http://www.w3.org/1999/xhtml');
+
+                $this->assertSame(1, $xpath->query('//html:form[@action="'.$releaseUrl.'"]/html:button[not(@disabled)]')->length);
+
+                if ($audience === 'submitter') {
+                    $unreleaseUrl = route('admin.review-results.unrelease', [$submission, 'reviewers']);
+                    $this->assertSame(1, $xpath->query('//html:form[@action="'.$unreleaseUrl.'"]/html:button[@disabled]')->length);
+                }
+            }
+
+            $this->post($releaseUrl)->assertRedirect(route('admin.review-results.index'));
+        }
+
+        $this->assertSame('decided', $submission->fresh()->status);
+        Mail::assertSent(ReviewsAvailable::class, 3);
     }
 
     public function test_reviews_cannot_be_unreleased_after_a_decision(): void

@@ -46,9 +46,7 @@
             {{-- Status badge + PDF + release --}}
             <div class="flex items-center gap-3 shrink-0 flex-wrap">
                 @php
-                    $releaseControlsVisible = $submission->status !== 'decided'
-                        ? ($submission->reviewsComplete() || $submission->reviewsReleased())
-                        : $submission->reviewsReleased();
+                    $releaseControlsVisible = $submission->reviewsComplete() || $submission->reviewsReleased();
                 @endphp
                 @include('admin.review-results.partials.release-controls', ['submission' => $submission])
                 @if (! $releaseControlsVisible || $submission->status === 'decided')
